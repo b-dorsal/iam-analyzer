@@ -1,0 +1,5 @@
+- principal: alice@example.com
+  role_definition:
+    title: Custom Role
+    includedPermissions:
+    - compute.instances.list

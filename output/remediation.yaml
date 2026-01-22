@@ -1,0 +1,104 @@
+- principal: bdor528@gmail.com
+  role_definition:
+    title: Custom Project Admin with IAM & Service Account Management
+    description: Grants administrative permissions across various services, including
+      project-level IAM policy management and service account operations, based on
+      observed usage.
+    stage: GA
+    includedPermissions:
+    - cloudbuild.builds.create
+    - cloudscheduler.jobs.create
+    - cloudscheduler.jobs.update
+    - cloudsql.instances.update
+    - compute.disks.setResourcePolicies
+    - compute.firewalls.create
+    - compute.firewalls.update
+    - compute.globalAddresses.delete
+    - compute.instances.create
+    - compute.instances.delete
+    - compute.instances.setMetadata
+    - compute.instances.stop
+    - compute.resourcePolicies.create
+    - iam.policy.setIamPolicy
+    - iam.serviceAccounts.actAs
+    - iam.serviceAccounts.create
+    - longrunning.operations.get
+    - pubsub.topics.create
+    - resourcemanager.projects.update
+    - run.services.create
+    - run.services.setIamPolicy
+    - run.services.update
+    - serviceusage.services.enable
+    - storage.buckets.create
+    - storage.buckets.update
+- principal: 566177570974-compute@developer.gserviceaccount.com
+  role_definition:
+    title: Compute Developer Limited Admin
+    description: Limited admin permissions for compute developer service account based
+      on observed usage (90 days).
+    stage: GA
+    includedPermissions:
+    - cloudsql.instances.connect
+    - run.services.update
+    - run.services.setIamPolicy
+    - iam.serviceAccountKeys.create
+    - iam.serviceAccounts.actAs
+    - iam.serviceAccounts.create
+    - iam.policies.set
+- principal: rr-cf-user@snapshot-dev-363720.iam.gserviceaccount.com
+  role_definition:
+    title: No Observed Usage Role
+    description: A role with no permissions, used to indicate that the principal has
+      no observed usage and current roles should be revoked.
+    stage: GA
+    includedPermissions: []
+- principal: firebase-service-account@firebase-sa-management.iam.gserviceaccount.com
+  role_definition:
+    title: Firebase Unused Service Agent Viewer
+    description: Provides minimal read access for Firebase service agents with no
+      observed activity. Consider removing the binding if the service is confirmed
+      inactive.
+    stage: GA
+    includedPermissions:
+    - firebase.projects.get
+    - firebase.projects.list
+- principal: firebase-adminsdk-vsk84@snapshot-dev-363720.iam.gserviceaccount.com
+  raw_definition:
+    title: No Permissions Role
+    description: A placeholder custom role with no permissions, suggested for service
+      accounts with no observed usage. Consider removing the service account's existing
+      roles if no future usage is expected.
+    stage: GA
+    includedPermissions: []
+- principal: service-566177570974@gcp-sa-firebaseappcheck.iam.gserviceaccount.com
+  raw_definition:
+    title: No Permissions Role
+    description: A placeholder custom role with no permissions, suggested for service
+      accounts with no observed usage. Consider removing the service account's existing
+      roles if no future usage is expected.
+    stage: GA
+    includedPermissions: []
+- principal: rivalreel-admin-firebase@snapshot-dev-363720.iam.gserviceaccount.com
+  raw_definition:
+    title: No Permissions Role
+    description: A placeholder custom role with no permissions, suggested for service
+      accounts with no observed usage. Consider removing the service account's existing
+      roles if no future usage is expected.
+    stage: GA
+    includedPermissions: []
+- principal: service-566177570974@firebase-rules.iam.gserviceaccount.com
+  raw_definition:
+    title: No Permissions Role
+    description: A placeholder custom role with no permissions, suggested for service
+      accounts with no observed usage. Consider removing the service account's existing
+      roles if no future usage is expected.
+    stage: GA
+    includedPermissions: []
+- principal: service-566177570974@gcp-sa-firebasestorage.iam.gserviceaccount.com
+  raw_definition:
+    title: No Permissions Role
+    description: A placeholder custom role with no permissions, suggested for service
+      accounts with no observed usage. Consider removing the service account's existing
+      roles if no future usage is expected.
+    stage: GA
+    includedPermissions: []
