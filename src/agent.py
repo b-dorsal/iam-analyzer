@@ -1,5 +1,4 @@
-import vertexai
-from vertexai.generative_models import GenerativeModel, SafetySetting
+import requests
 import json
 from typing import Dict, List, Any, Set
 import logging
@@ -7,22 +6,28 @@ import logging
 logger = logging.getLogger(__name__)
 
 class IAMAnalyzerAgent:
-    def __init__(self, project_id: str, location: str = "us-central1"):
-        vertexai.init(project=project_id, location=location)
-        # Using gemini-1.5-pro for better reasoning and larger context window
-        self.model = GenerativeModel("gemini-2.5-flash")
+    def __init__(self, base_url: str, api_key: str, workspace_slug: str):
+        """
+        Initializes the agent to talk to AnythingLLM.
+        
+        Args:
+            base_url: The base URL of the AnythingLLM instance (e.g., http://localhost:3001)
+            api_key: The API Key for authentication.
+            workspace_slug: The slug of the workspace to use.
+        """
+        self.base_url = base_url.rstrip('/')
+        self.api_key = api_key
+        self.workspace_slug = workspace_slug
         
     def analyze_permissions(self, policy_data: List[Dict], usage_map: Dict[str, Set[str]]) -> List[Dict]:
         """
-        Sends formatted context to Gemini and expects a structured JSON response.
+        Sends formatted context to AnythingLLM and expects a structured JSON response.
         """
         
-        # 1. Preprocess data for the prompt
-        # We need to group by principal
+        # 1. Preprocess data for the prompt (Same logic as before)
         principal_context = {}
         
         for asset in policy_data:
-            # asset['policy']['bindings'] -> list of {role, members}
             bindings = asset.get('policy', {}).get('bindings', [])
             resource_name = asset.get('resource')
             
@@ -30,11 +35,6 @@ class IAMAnalyzerAgent:
                 role = binding['role']
                 members = binding['members']
                 for member in members:
-                    # Normalized member string (user:foo@bar.com)
-                    # Usage map keys might be just email, or prefixed. 
-                    # Logging usually gives just email. CAI gives prefixed.
-                    # We'll normalize to email for matching.
-                    
                     email = member.split(":", 1)[1] if ":" in member else member
                     
                     if email not in principal_context:
@@ -45,15 +45,16 @@ class IAMAnalyzerAgent:
                     
                     principal_context[email]["roles_granted"].append(f"{role} on {resource_name}")
         
-        # 2. Construct Prompt
-        # We will batch this if it's too large, but for now let's try one go for the project.
-        # If there are 1000s of users, we'd need to iterate.
-        
         analysis_results = []
-        
-        # Let's slice into chunks of 5 principals to avoid hitting output token limits
         principals = list(principal_context.keys())
         chunk_size = 5
+        
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json"
+        }
+        
+        url = f"{self.base_url}/api/v1/workspace/{self.workspace_slug}/chat"
         
         for i in range(0, len(principals), chunk_size):
             chunk_principals = principals[i:i + chunk_size]
@@ -86,27 +87,56 @@ class IAMAnalyzerAgent:
                 }}
             ]
             
-            Return ONLY the valid JSON list.
+            Return ONLY the valid JSON list. Do not include markdown formatting like ```json ... ```.
             """
             
             logger.info(f"Analyzing batch {i//chunk_size + 1}...")
-            print(f"Asking Gemini to analyze batch {i//chunk_size + 1}...")
+            print(f"Asking AnythingLLM to analyze batch {i//chunk_size + 1}...")
+            
+            # Construct Payload for AnythingLLM
+            payload = {
+                "message": prompt,
+                "mode": "chat" 
+            }
             
             try:
-                response = self.model.generate_content(prompt)
-                text_response = response.text
+                response = requests.post(url, json=payload, headers=headers)
+                response.raise_for_status()
                 
-                # Cleanup markdown code blocks if present
-                if text_response.startswith("```json"):
-                    text_response = text_response[7:-3]
-                elif text_response.startswith("```"):
-                     text_response = text_response[3:-3]
+                # AnythingLLM response structure check
+                # Typically: { "textResponse": "...", "sources": [] } or similar depending on version
+                data = response.json()
+                text_response = data.get('textResponse', '')
                 
+                # Cleanup markdown code blocks if present (AnythingLLM LLaMA models love adding them)
+                if "```json" in text_response:
+                    # simplistic extraction: between ```json and ```
+                    try:
+                        text_response = text_response.split("```json")[1].split("```")[0].strip()
+                    except IndexError:
+                        pass # proceed and try to parse what we have
+                elif "```" in text_response:
+                     try:
+                        text_response = text_response.split("```")[1].split("```")[0].strip()
+                     except IndexError:
+                        pass
+
                 batch_results = json.loads(text_response)
-                analysis_results.extend(batch_results)
                 
+                # Validation: Ensure it's a list
+                if isinstance(batch_results, list):
+                    analysis_results.extend(batch_results)
+                else:
+                    logger.warning(f"Batch {i} response was not a list: {batch_results}")
+                
+            except requests.exceptions.RequestException as e:
+                 logger.error(f"HTTP Error calling AnythingLLM: {e}")
+                 print(f"Error calling AnythingLLM: {e}")
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse JSON from AnythingLLM: {e}. Raw response: {text_response}")
+                print(f"Failed to parse JSON from AnythingLLM for batch {i//chunk_size + 1}.")
             except Exception as e:
-                logger.error(f"Error in Gemini analysis: {e}")
-                print(f"Error analyzing batch: {e}")
+                logger.error(f"Unexpected error: {e}")
+                print(f"Unexpected error: {e}")
                 
         return analysis_results

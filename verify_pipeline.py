@@ -1,6 +1,7 @@
 import sys
 import os
 import shutil
+import json
 from unittest.mock import MagicMock, patch
 
 # Ensure src is in path
@@ -12,7 +13,7 @@ from src.agent import IAMAnalyzerAgent
 from src.report import generate_report
 
 def verify_pipeline():
-    print("Starting Pipeline Verification...")
+    print("Starting Pipeline Verification (AnythingLLM Mode)...")
     
     # Mock Data
     mock_policy = [
@@ -49,33 +50,53 @@ def verify_pipeline():
     if os.path.exists(output_dir):
         shutil.rmtree(output_dir)
 
-    # 1. Test Report Generation (easiest to test first)
+    # 1. Test Report Generation
     print("Testing Report Generation...")
     generate_report(mock_analysis_results, output_dir)
     assert os.path.exists(os.path.join(output_dir, "report.md"))
     assert os.path.exists(os.path.join(output_dir, "remediation.yaml"))
     print("✓ Report Generation passed.")
 
-    # 2. Test Agent Logic (Mocking Vertex AI)
-    print("Testing Agent Logic (Mocked)...")
-    with patch("vertexai.init"), \
-         patch("src.agent.GenerativeModel") as MockModel:
-             
-        # Configure the mock to return valid JSON
-        mock_instance = MockModel.return_value
+    # 2. Test Agent Logic (Mocking requests.post)
+    print("Testing Agent Logic (Mocking requests.post)...")
+    
+    with patch("requests.post") as mock_post:
+        # Mock Response
         mock_response = MagicMock()
-        mock_response.text = '[\n  {\n    "principal": "alice@example.com",\n    "risk_level": "High",\n    "reasoning": "Mocked Response",\n    "recommendation_type": "Predefined",\n    "suggested_role": "roles/viewer"\n  }\n]'
-        mock_instance.generate_content.return_value = mock_response
+        mock_response.status_code = 200
+        # AnythingLLM returns a structure like { "textResponse": "...", "sources": ... }
+        # The agent expects the textResponse to contain the JSON list string
+        json_content = json.dumps([
+            {
+                "principal": "alice@example.com",
+                "risk_level": "High",
+                "reasoning": "Mocked AnythingLLM Response",
+                "recommendation_type": "Predefined",
+                "suggested_role": "roles/viewer"
+            }
+        ])
         
-        agent = IAMAnalyzerAgent("test-project")
+        mock_response.json.return_value = {
+            "textResponse": json_content,
+            "sources": []
+        }
+        mock_post.return_value = mock_response
+        
+        agent = IAMAnalyzerAgent("http://localhost:3001", "test-key", "test-workspace")
         results = agent.analyze_permissions(mock_policy, mock_usage)
         
         assert len(results) == 1
         assert results[0]['principal'] == "alice@example.com"
+        assert results[0]['reasoning'] == "Mocked AnythingLLM Response"
+        
+        # Verify Headers and URL
+        call_args = mock_post.call_args
+        assert call_args[0][0] == "http://localhost:3001/api/v1/workspace/test-workspace/chat"
+        assert call_args[1]['headers']['Authorization'] == "Bearer test-key"
+        
         print("✓ Agent Logic passed.")
 
     print("\nALL VERIFICATION TESTS PASSED SUCCESSFULLY.")
-    print(f"Check {output_dir}/ for sample output.")
 
 if __name__ == "__main__":
     verify_pipeline()

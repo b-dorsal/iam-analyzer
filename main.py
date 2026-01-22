@@ -12,24 +12,33 @@ from src.agent import IAMAnalyzerAgent
 from src.report import generate_report
 
 def main():
-    parser = argparse.ArgumentParser(description="IAM Analyzer powered by Gemini")
+    parser = argparse.ArgumentParser(description="IAM Analyzer powered by AnythingLLM")
     parser.add_argument("--project-id", required=True, help="Google Cloud Project ID")
     parser.add_argument("--output-dir", default="output", help="Directory for report output")
     parser.add_argument("--days", type=int, default=90, help="Days of logs to analyze")
-    parser.add_argument("--location", default="us-central1", help="Vertex AI Location")
+    
+    # AnythingLLM Args
+    parser.add_argument("--llm-url", default=os.environ.get("ANYTHING_LLM_URL", "http://localhost:3001"), help="AnythingLLM Base URL")
+    parser.add_argument("--api-key", default=os.environ.get("ANYTHING_LLM_API_KEY"), help="AnythingLLM API Key")
+    parser.add_argument("--workspace", default=os.environ.get("ANYTHING_LLM_WORKSPACE"), help="AnythingLLM Workspace Slug")
     
     args = parser.parse_args()
     
     logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
     logger = logging.getLogger(__name__)
     
+    # Validation
+    if not args.api_key or not args.workspace:
+        logger.error("API Key and Workspace Slug are required. Set via arguments or env vars (ANYTHING_LLM_API_KEY, ANYTHING_LLM_WORKSPACE)")
+        sys.exit(1)
+        
     print(f"Starting IAM Analysis for project: {args.project_id}")
     
     # 1. Ingest
     try:
         policy_data = fetch_project_policy(args.project_id)
     except Exception as e:
-        logger.error(f"Failed to fetch policy. Ensure Cloud Asset Inventory API is enabled: {e}")
+        logger.error(f"Failed to fetch policy: {e}")
         return
 
     # 2. Usage
@@ -40,8 +49,8 @@ def main():
         print("No policies found. Exiting.")
         return
 
-    agent = IAMAnalyzerAgent(project_id=args.project_id, location=args.location)
-    print("Sending data to Gemini for analysis (this consumes quota)...")
+    agent = IAMAnalyzerAgent(base_url=args.llm_url, api_key=args.api_key, workspace_slug=args.workspace)
+    print("Sending data to AnythingLLM for analysis...")
     results = agent.analyze_permissions(policy_data, usage_map)
     
     # 4. Report
